@@ -28,7 +28,6 @@ $ ./gostsum [-r] "*.*" > hash.g94
 <pre>
 $ ./gostsum -c hash.g94
 </pre>
-##### Exit code is always 0 in vebose mode. 
 
 ## License
 
