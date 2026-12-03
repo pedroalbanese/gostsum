@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
+	"hash"
 	"io"
 	"log"
 	"os"
@@ -16,19 +17,22 @@ import (
 )
 
 var (
-	check     = flag.String("c", "", "Check hashsum file")
-	recursive = flag.Bool("r", false, "Process directories recursively")
-	verbose   = flag.Bool("v", false, "Verbose mode (for CHECK command)")
+	check     = flag.String("c", "", "Check hashsum file.")
+	recursive = flag.Bool("r", false, "Process directories recursively.")
 )
+
+func newHash() hash.Hash {
+	return gost341194.New(&gost28147.SboxIdGostR341194CryptoProParamSet)
+}
 
 func main() {
 	flag.Parse()
 
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "GOSTSUM(2) Copyright (c) 2020-2021 ALBANESE Research Lab")
-		fmt.Fprintln(os.Stderr, "GOST R 34.11-94 CryptoPro Recursive Hasher written in Go\n")
-		fmt.Fprintln(os.Stderr, "Usage of", os.Args[0]+":")
-		fmt.Fprintf(os.Stderr, "%s [-v] [-c <hash.g94>] [-r] <file.ext>\n", os.Args[0])
+		fmt.Println("GOSTSUM(2) Copyright (c) 2020-2026 ALBANESE Research Lab")
+		fmt.Println("GOST R 34.11-94 CryptoPro Recursive Hasher written in Go\n")
+		fmt.Println("Usage of", os.Args[0]+":")
+		fmt.Printf("%s [-c <hash.g94>] [-r] <file.ext>\n", os.Args[0])
 		flag.PrintDefaults()
 		os.Exit(1)
 	}
@@ -36,8 +40,10 @@ func main() {
 	Files := strings.Join(flag.Args(), " ")
 
 	if Files == "-" {
-		h := gost341194.New(&gost28147.SboxIdGostR341194CryptoProParamSet)
-		io.Copy(h, os.Stdin)
+		h := newHash()
+		if _, err := io.Copy(h, os.Stdin); err != nil {
+			log.Fatal(err)
+		}
 		fmt.Println(hex.EncodeToString(h.Sum(nil)) + " (stdin)")
 		os.Exit(0)
 	}
@@ -49,20 +55,26 @@ func main() {
 				log.Fatal(err)
 			}
 			for _, match := range files {
-				h := gost341194.New(&gost28147.SboxIdGostR341194CryptoProParamSet)
+				h := newHash()
 				f, err := os.Open(match)
 				if err != nil {
 					log.Fatal(err)
 				}
 				file, err := os.Stat(match)
+				if err != nil {
+					f.Close()
+					log.Fatal(err)
+				}
 				if file.IsDir() {
-				} else {
-					if _, err := io.Copy(h, f); err != nil {
-						log.Fatal(err)
-					}
-					fmt.Println(hex.EncodeToString(h.Sum(nil)), "*"+f.Name())
+					f.Close()
+					continue
+				}
+				if _, err := io.Copy(h, f); err != nil {
+					f.Close()
+					log.Fatal(err)
 				}
 				f.Close()
+				fmt.Println(hex.EncodeToString(h.Sum(nil)), "*"+file.Name())
 			}
 		}
 		os.Exit(0)
@@ -75,27 +87,31 @@ func main() {
 					return err
 				}
 				file, err := os.Stat(path)
+				if err != nil {
+					return err
+				}
 				if file.IsDir() {
-				} else {
-					for _, match := range flag.Args() {
-						filename := filepath.Base(path)
-						pattern := filepath.Base(match)
-						matched, err := filepath.Match(pattern, filename)
+					return nil
+				}
+				for _, match := range flag.Args() {
+					filename := filepath.Base(path)
+					pattern := filepath.Base(match)
+					matched, err := filepath.Match(pattern, filename)
+					if err != nil {
+						fmt.Println(err)
+					}
+					if matched {
+						h := newHash()
+						f, err := os.Open(path)
 						if err != nil {
-							fmt.Println(err)
+							log.Fatal(err)
 						}
-						if matched {
-							h := gost341194.New(&gost28147.SboxIdGostR341194CryptoProParamSet)
-							f, err := os.Open(path)
-							if err != nil {
-								log.Fatal(err)
-							}
-							if _, err := io.Copy(h, f); err != nil {
-								log.Fatal(err)
-							}
+						if _, err := io.Copy(h, f); err != nil {
 							f.Close()
-							fmt.Println(hex.EncodeToString(h.Sum(nil)), "*"+f.Name())
+							log.Fatal(err)
 						}
+						f.Close()
+						fmt.Println(hex.EncodeToString(h.Sum(nil)), "*"+f.Name())
 					}
 				}
 				return nil
@@ -116,46 +132,44 @@ func main() {
 				log.Fatalf("failed opening file: %s", err)
 			}
 		}
-
 		scanner := bufio.NewScanner(file)
 		scanner.Split(bufio.ScanLines)
 		var txtlines []string
 		for scanner.Scan() {
 			txtlines = append(txtlines, scanner.Text())
 		}
+		var exit int
 		for _, eachline := range txtlines {
 			lines := strings.Split(string(eachline), " *")
 			if strings.Contains(string(eachline), " *") {
-				h := gost341194.New(&gost28147.SboxIdGostR341194CryptoProParamSet)
+				if len(lines) < 2 {
+					continue
+				}
+				h := newHash()
 				_, err := os.Stat(lines[1])
 				if err == nil {
 					f, err := os.Open(lines[1])
 					if err != nil {
 						log.Fatal(err)
 					}
-					io.Copy(h, f)
+					if _, err := io.Copy(h, f); err != nil {
+						f.Close()
+						log.Fatal(err)
+					}
 					f.Close()
 
-					if *verbose {
-						if hex.EncodeToString(h.Sum(nil)) == lines[0] {
-							fmt.Println(lines[1]+"\t", "OK")
-						} else {
-							fmt.Println(lines[1]+"\t", "FAILED")
-						}
+					if hex.EncodeToString(h.Sum(nil)) == lines[0] {
+						fmt.Println(lines[1]+"\t", "OK")
 					} else {
-						if hex.EncodeToString(h.Sum(nil)) == lines[0] {
-						} else {
-							os.Exit(1)
-						}
+						fmt.Println(lines[1]+"\t", "FAILED")
+						exit = 1
 					}
 				} else {
-					if *verbose {
-						fmt.Println(lines[1]+"\t", "Not found!")
-					} else {
-						os.Exit(1)
-					}
+					fmt.Println(lines[1]+"\t", "Not found!")
+					exit = 1
 				}
 			}
 		}
+		os.Exit(exit)
 	}
 }
