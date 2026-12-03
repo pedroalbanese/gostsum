@@ -7,12 +7,14 @@
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/pedroalbanese/gostsum)](https://github.com/pedroalbanese/gostsum/releases)
 ### GOST R 34.11-94 CryptoPro Recursive Hasher
 <pre>
-Usage of gostsum:
-gostsum [-v] [-c &lt;hash.g94&gt;] [-r] &lt;file.ext&gt;
+GOSTSUM(2) Copyright (c) 2020-2026 ALBANESE Research Lab
+GOST R 34.11-94 CryptoPro Recursive Hasher written in Go
+
+Usage of ./gostsum:
+./gostsum [-c <hash.g94>] [-r] <file.ext>
   -c string
-        Check hashsum file
-  -r    Process directories recursively
-  -v    Verbose mode (for CHECK command)
+        Check hashsum file.
+  -r    Process directories recursively.
 </pre>
 
 ### Examples:
@@ -25,7 +27,7 @@ $ ./gostsum [-r] "*.*" > hash.g94
 
 #### Check hashsum file:
 <pre>
-$ ./gostsum [-v] -c hash.g94
+$ ./gostsum -c hash.g94
 </pre>
 ##### Exit code is always 0 in vebose mode. 
 
